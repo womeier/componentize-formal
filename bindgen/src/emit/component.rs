@@ -168,6 +168,13 @@ pub fn component(plan: &Plan) -> String {
     )
     .unwrap();
 
+    let realloc = if e.params.iter().any(|p| p.repr.contains_string()) {
+        out.push_str("  (alias core export $a \"cabi_realloc\" (core func $realloc))\n");
+        " (realloc $realloc)"
+    } else {
+        ""
+    };
+
     // ---- the export, lifted --------------------------------------------------
     let params = e
         .params
@@ -180,7 +187,7 @@ pub fn component(plan: &Plan) -> String {
         "\n  (type $ret.ty (result {ok} (error $error)))\n  \
          (type $sig.ty (func {params} (result $ret.ty)))\n  \
          (alias core export $a \"{name}\" (core func ${name}.core))\n  \
-         (func ${name} (type $sig.ty) (canon lift (core func ${name}.core) (memory $memory)))\n  \
+         (func ${name} (type $sig.ty) (canon lift (core func ${name}.core) (memory $memory){realloc}))\n  \
          (export \"{name}\" (func ${name}))",
         ok = ty(&e.ok, plan),
         name = e.wit_name,
@@ -221,6 +228,8 @@ fn ty(repr: &Repr, plan: &Plan) -> String {
     match repr {
         Repr::Bool => "bool".into(),
         Repr::Int63 => "u64".into(),
+        Repr::Float64 => "f64".into(),
+        Repr::PrimString => "string".into(),
         Repr::Enum { rocq_type, .. } => {
             let inductive = plan
                 .inductives
@@ -276,6 +285,6 @@ fn collect<'a>(repr: &'a Repr, out: &mut Vec<&'a Record>) {
                 }
             }
         }
-        Repr::Bool | Repr::Int63 | Repr::Enum { .. } => {}
+        Repr::Float64 | Repr::PrimString | Repr::Bool | Repr::Int63 | Repr::Enum { .. } => {}
     }
 }

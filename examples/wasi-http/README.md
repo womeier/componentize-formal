@@ -4,9 +4,48 @@ The WIT for a `wasi:http` 0.2.8 proxy service, on disk so the target is here
 when the support work in
 [`TODO.md#generated-examples`](../../TODO.md#generated-examples) lands.
 
-This is **not a working example**: there is no `impl.v` and no build. What
-there is, is the world, the dependencies it resolves against, and two checks
-that hold both to their word.
+The echo component runs on `wasmtime serve` using the pinned **WASI HTTP
+0.2.8** world. The HTTP transport is a core Wasm module. It passes the JSON string
+token through the generated `echo` export, whose Rocq implementation is
+identity on `WitUtf8.t = { s : PrimString.string | WitUtf8.valid_utf8 s }`.
+The canonical ABI uses UTF-8 bytes. The flake pins CertiRocq's
+[`wasm-verified-strings-and-floats`](https://github.com/womeier-bot/certirocq/tree/wasm-verified-strings-and-floats)
+backend, whose native string descriptor is `(data: i32, length: i32)`.
+The example does not need any Rust guest code.
+
+With the generator built from this tree, CertiRocq with its function table
+exported, `wasm-tools`, `wac` and Wasmtime on PATH:
+
+```sh
+make serve                          # 127.0.0.1:8080
+# In another terminal:
+curl -sS -H 'content-type: application/json' \
+  --data '{"message":"hello"}' http://127.0.0.1:8080/
+# {"response":"hello"}
+```
+
+## Target handler contract: JSON echo
+
+For every JSON string `m`, if the handler receives a request whose body
+decodes to `{"message": m}`, its response body must decode to
+`{"response": m}`. For example:
+
+```text
+request:  {"message": "hello"}
+response: {"response": "hello"}
+```
+
+The string value must be preserved exactly, including case and whitespace.
+JSON formatting and equivalent string escapes may differ on the wire. This
+is the intended behavior for valid singleton objects within the HTTP
+front end's 1 MiB request-body limit. `make check-echo-proof` checks three
+facts: the source function preserves every refined string, the fresh heap's
+page calculation covers the adapter frame, and the compiled closure body
+in the served bytes returns its argument pointer through the result global
+given the call frame and a successful global update. The last theorem uses
+WasmCert reduction on the parsed core instructions. The JSON scanner,
+adapter call and HTTP resource/stream operations still lack a composed
+execution proof.
 
 ## Where the files come from
 

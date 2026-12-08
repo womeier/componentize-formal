@@ -92,6 +92,39 @@ PAGE = 65536
 # capped; any case would do, since `main_function` allocates before the first
 # argument is applied.
 EXPECTED: dict[str, dict] = {
+    "float": {
+        "export": "negate",
+        "pins": [("Float64", "param"), ("Float64", "result")],
+        "answers": [
+            ("1.25", "ok(-1.25)"),
+            ("0", "ok(-0)"),
+            ("-0", "ok(0)"),
+            ("inf", "ok(-inf)"),
+            ("nan", "ok(nan)"),
+        ],
+    },
+    "float-mixed": {
+        "export": "adjust",
+        "pins": [("Float64", "param"), ("Float64", "result")],
+        "answers": [
+            ("err(-2.75)", "ok(err(2.75))"),
+            ("ok(none)", "ok(ok(none))"),
+            ("ok(some(3))", "ok(ok(some(4)))"),
+            ("ok(some(9223372036854775808))", "err(out-of-range)"),
+        ],
+    },
+    "string": {
+        "export": "strip-bang",
+        "pins": [("PrimString", "param"), ("PrimString", "result")],
+        "answers": [
+            ('"!abc"', 'ok("abc")'),
+            ('"!"', 'ok("")'),
+            ('""', 'ok("")'),
+            ('"!🌍é"', 'ok("🌍é")'),
+            (r'"!a\u{0}b"', r'ok("a\u{0}b")'),
+            ('"keep"', 'ok("keep")'),
+        ],
+    },
     "int": {
         "export": "succ",
         "pins": [("Int63", "param"), ("Int63", "result")],
@@ -434,6 +467,10 @@ def check_case(generator: Path, case: Path, work: Path) -> list[str]:
     comp = component(work)
 
     problems: list[str] = []
+    if case.name == "float":
+        certified = Path(__file__).resolve().parent / "veriffi/artifacts/float/negate.comp.wasm"
+        if comp.read_bytes() != certified.read_bytes():
+            problems.append("float: generated component differs from the artifact read by Negate.v")
     for args, answer in want["answers"]:
         call = f"{export}({args})"
         got = invoke(comp, call, work)

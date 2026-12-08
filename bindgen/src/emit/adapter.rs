@@ -69,6 +69,11 @@ pub fn adapter(plan: &Plan) -> String {
         writeln!(out, "  (import \"{BACKEND_MODULE}\" \"{name}\" {shape})").unwrap();
     }
 
+    if e.params.iter().any(|p| p.repr.contains_string()) {
+        let slack = u64::from(l.reserve) + u64::from(ADAPTER_ALIGN - 1);
+        out.push_str(&include_str!("string_realloc.wat").replace("@SLACK@", &slack.to_string()));
+    }
+
     // ---- the closure type --------------------------------------------------
     out.push('\n');
     out.push_str(&comment::wat(
@@ -121,7 +126,7 @@ pub fn adapter(plan: &Plan) -> String {
             // Neither is one core value, so `$ok` takes the Rocq value --
             // always a pointer, except the one shape that is an immediate: a
             // record with no fields.
-            Repr::Sum(_) | Repr::Record(_) => "i32",
+            Repr::PrimString | Repr::Sum(_) | Repr::Record(_) => "i32",
             ok => convert::core_type(ok),
         },
         store_tag = convert::store_op(l.ret_tag),
@@ -403,6 +408,17 @@ fn flat_count(repr: &Repr) -> usize {
         .len()
 }
 
+// A nested discriminant can share a slot with an f64 or a u64 in another
+// case. The canonical join then puts its low 32 bits in an i64 parameter.
+fn tag_slot(slot: &super::plan::Slot) -> String {
+    let value = format!("(local.get ${})", slot.local);
+    if slot.wasm == "i64" {
+        format!("(i32.wrap_i64 {value})")
+    } else {
+        value
+    }
+}
+
 /// Every `u64` a parameter can carry: how to describe it, the discriminants
 /// that have to hold for it to be one, and the slot it arrives in.
 fn int63s(param: &super::plan::Param) -> Vec<(String, Vec<String>, String)> {
@@ -415,7 +431,7 @@ fn int63s(param: &super::plan::Param) -> Vec<(String, Vec<String>, String)> {
     ) {
         match repr {
             Repr::Int63 => found.push((what, guards, slots[0].local.clone())),
-            Repr::Bool | Repr::Enum { .. } => {}
+            Repr::Float64 | Repr::PrimString | Repr::Bool | Repr::Enum { .. } => {}
             Repr::Sum(sum) => {
                 for (discriminant, case) in sum.cases.iter().enumerate() {
                     let Some(payload) = &case.payload else {
@@ -423,8 +439,8 @@ fn int63s(param: &super::plan::Param) -> Vec<(String, Vec<String>, String)> {
                     };
                     let mut guards = guards.clone();
                     guards.push(format!(
-                        "(i32.eq (local.get ${}) (i32.const {discriminant}))",
-                        slots[0].local
+                        "(i32.eq {} (i32.const {discriminant}))",
+                        tag_slot(&slots[0])
                     ));
                     walk(
                         payload,
@@ -515,7 +531,7 @@ fn validate_param(out: &mut String, param: &super::plan::Param) {
 fn bounds(param: &super::plan::Param) -> Vec<(Vec<String>, Vec<String>, String)> {
     fn trap(slot: &str, cases: usize) -> String {
         format!(
-            "(if (i32.ge_u (local.get ${slot}) (i32.const {cases}))\n\
+            "(if (i32.ge_u {slot} (i32.const {cases}))\n\
              \x20 (then unreachable))",
         )
     }
@@ -530,7 +546,7 @@ fn bounds(param: &super::plan::Param) -> Vec<(Vec<String>, Vec<String>, String)>
             // `bool` is normalised rather than trapped on, in `to_rocq`: the
             // canonical ABI lifts any non-zero byte as `true`, so clamping is
             // what it asks for.
-            Repr::Bool | Repr::Int63 => {}
+            Repr::Float64 | Repr::PrimString | Repr::Bool | Repr::Int63 => {}
             Repr::Enum {
                 cases, rocq_type, ..
             } => found.push((
@@ -542,7 +558,7 @@ fn bounds(param: &super::plan::Param) -> Vec<(Vec<String>, Vec<String>, String)>
                     format!("{cases} or more names none of them."),
                 ],
                 guards,
-                trap(&slots[0].local, *cases),
+                trap(&tag_slot(&slots[0]), *cases),
             )),
             Repr::Sum(sum) => {
                 found.push((
@@ -551,7 +567,7 @@ fn bounds(param: &super::plan::Param) -> Vec<(Vec<String>, Vec<String>, String)>
                         "more names neither of them.".into(),
                     ],
                     guards.clone(),
-                    trap(&slots[0].local, sum.cases.len()),
+                    trap(&tag_slot(&slots[0]), sum.cases.len()),
                 ));
                 for (discriminant, case) in sum.cases.iter().enumerate() {
                     let Some(payload) = &case.payload else {
@@ -559,8 +575,8 @@ fn bounds(param: &super::plan::Param) -> Vec<(Vec<String>, Vec<String>, String)>
                     };
                     let mut guards = guards.clone();
                     guards.push(format!(
-                        "(i32.eq (local.get ${}) (i32.const {discriminant}))",
-                        slots[0].local
+                        "(i32.eq {} (i32.const {discriminant}))",
+                        tag_slot(&slots[0])
                     ));
                     walk(
                         payload,
@@ -826,7 +842,13 @@ fn lift(out: &mut String, e: &Export) {
     out.push_str(&comment::wat(
         "    ",
         &match &e.ok {
-            Repr::Int63 => vec![
+            Repr::PrimString => {
+                vec![
+                    "The first field of WitUtf8.t points to the UTF-8 data/length descriptor."
+                        .into(),
+                ]
+            }
+            Repr::Float64 | Repr::Int63 => vec![
                 format!(
                     "`{}` holds a pointer to the {}-byte payload, not",
                     exports::RESULT,
@@ -900,7 +922,7 @@ fn lift(out: &mut String, e: &Export) {
     // A sum has no single core value to lift into, so `$ok` is handed the Rocq
     // value and does the writing (`convert::store_canonical`).
     let lifted = match &e.ok {
-        Repr::Sum(_) | Repr::Record(_) => convert::Conversion {
+        Repr::PrimString | Repr::Sum(_) | Repr::Record(_) => convert::Conversion {
             prologue: Vec::new(),
             value: format!("(global.get ${})", exports::RESULT),
         },

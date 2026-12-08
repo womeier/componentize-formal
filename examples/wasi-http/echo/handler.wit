@@ -1,0 +1,6 @@
+package example:json-echo;
+world server {
+    use certirocq:abi/errors@0.1.0.{error};
+    import echo: func(s: string) -> result<string, error>;
+    export wasi:http/incoming-handler@0.2.8;
+}

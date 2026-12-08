@@ -1,0 +1,8 @@
+/target/
+/native/*.wasm
+/native/*.vo
+/native/*.vok
+/native/*.vos
+/native/*.glob
+/native/.*.aux
+/native/linked*.wat

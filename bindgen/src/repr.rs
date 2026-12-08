@@ -196,7 +196,7 @@ pub const CLOSURE_ENV_OFFSET: u32 = boxed_field_offset(1);
 
 /// A primitive value is boxed: a pointer to 8 bytes holding the payload
 /// (`Eprim_val`, `LambdaANF_to_Wasm.v:386-400`). Primitive ints store an i64
-/// there; on the `wasm-prim-floats` branch an f64 goes in the same place.
+/// there; primitive floats use the same space for an f64.
 pub const PRIM_PAYLOAD_SIZE: u32 = 8;
 
 /// What the backend bumps `mem_ptr` by for a primitive value: the payload plus

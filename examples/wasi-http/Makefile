@@ -1,10 +1,33 @@
 # The dependency tree under wit/deps is fetched, not hand-copied: `make fetch`
 # restores exactly what wkg.lock names, so nothing here is a judgement call
-# about which upstream files are needed. There is no build -- the gate refuses
-# this world (see README.md), so there is nothing yet to compile or run.
+# about which upstream files are needed. The echo example uses manual glue.
 
-.PHONY: all check-wit fetch update clean
+.PHONY: all check-wit fetch update clean echo serve
 all: check-wit
+
+ADDR ?= 127.0.0.1:8080
+GENERATOR ?= componentize-formal
+echo:
+	$(GENERATOR) generate --config echo/native/component.toml
+	$(MAKE) -C echo/native
+	mkdir -p echo/target/wit/deps/http
+	cp wit/*.wit echo/target/wit/deps/http/
+	cp -r wit/deps/* echo/native/wit/deps/* echo/target/wit/deps/
+	cp echo/handler.wit echo/target/wit/
+	wasm-tools component embed echo/target/wit echo/handler.wat -o echo/target/core.wasm
+	wasm-tools component new echo/target/core.wasm -o echo/target/handler.wasm
+	wac plug --plug echo/native/rocq-echo.comp.wasm echo/target/handler.wasm -o echo/target/json-echo.component.wasm
+	wasm-tools validate echo/target/json-echo.component.wasm
+
+serve: echo
+	wasmtime serve -S cli --addr $(ADDR) echo/target/json-echo.component.wasm
+
+.PHONY: check-echo-proof
+check-echo-proof: echo
+	rocq compile -Q echo/native "" -Q proof EchoChecks proof/Utf8.v
+	rocq compile -Q proof EchoChecks proof/EchoCapacity.v
+	rocq compile -Q echo/target EchoArtifact -Q proof EchoChecks proof/EchoClosure.v
+	rocq check -silent -Q echo/native "" -Q echo/target EchoArtifact -Q proof EchoChecks EchoChecks.Utf8 EchoChecks.EchoCapacity EchoChecks.EchoClosure
 
 # The one thing that can be checked without a network: that what is on disk
 # resolves, and which packages at which versions it resolves to. Derived from

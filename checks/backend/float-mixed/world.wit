@@ -1,0 +1,6 @@
+package local:backend;
+
+world wrapper-world {
+  use certirocq:abi/errors@0.1.0.{error};
+  export adjust: func(x: result<option<u64>, f64>) -> result<result<option<u64>, f64>, error>;
+}

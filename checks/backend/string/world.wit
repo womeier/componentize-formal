@@ -1,0 +1,6 @@
+package local:backend;
+
+world wrapper-world {
+  use certirocq:abi/errors@0.1.0.{error};
+  export strip-bang: func(s: string) -> result<string, error>;
+}

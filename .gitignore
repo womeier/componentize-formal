@@ -5,3 +5,10 @@
 /bindgen/target/
 # Python bytecode from running the checks/ scripts by hand
 __pycache__/
+# Local Rocq build products in example proof directories
+/examples/*/proof/*.vo
+/examples/*/proof/*.vos
+/examples/*/proof/*.vok
+/examples/*/proof/*.glob
+/examples/*/proof/.*.aux
+.lia.cache

@@ -145,3 +145,6 @@ which the lowering reads as `exactly`.
   branches on is the same one.
 - **Every call re-runs `main_function`**, as in the other examples: the fix is
   the [heap reset](../../TODO.md#heap-reset).
+# Source proof
+
+[`proof/AddByte.v`](proof/AddByte.v) proves the source-level behavior for all four constructors.

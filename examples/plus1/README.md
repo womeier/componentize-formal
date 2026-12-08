@@ -1,5 +1,7 @@
 # `plus1`
 
+Rocq proof: [`proof/Plus1Contract.v`](proof/Plus1Contract.v).
+
 The whole pipeline for the one export shape the gate accepts today:
 
 ```wit

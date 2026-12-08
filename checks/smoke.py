@@ -33,8 +33,8 @@ them are load-bearing:
     in the *middle* of the argument loop, where the next thing an unchecked
     adapter does is call through a stale closure.
 
-Runs against `stub/`, which stands in for CertiRocq's output, so it needs no
-Rocq and no nixpkgs pin -- just wasm-tools and wasmtime.
+The generated examples run against `stub/`. The linked plus2 example uses
+the checked-in CertiRocq provider. Neither requires recompiling Rocq.
 
     python3 checks/smoke.py
 """
@@ -169,6 +169,40 @@ def run_target(example: Path, target: str) -> list[str]:
     return [line.rstrip() for line in result.stdout.splitlines() if line.strip()]
 
 
+def check_float(artifacts: Path) -> None:
+    # Run the same component that examples/float/proof/Negate.v reads.
+    wasm = artifacts / "float/negate.comp.wasm"
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, HOME=tmp, XDG_CACHE_HOME=str(Path(tmp) / ".cache"))
+        for value, want in [("1.25", "ok(-1.25)"), ("0.0", "ok(-0)"), ("-0.0", "ok(0)")]:
+            call = f"negate({value})"
+            got = subprocess.check_output(["wasmtime", "run", "--invoke", call, wasm],
+                                          text=True, env=env).strip()
+            if got != want:
+                raise SystemExit(f"smoke: {call}: expected {want}, got {got}")
+    print("smoke: float negate (3 answers)")
+
+
+def check_plus2(example: Path, artifacts: Path) -> None:
+    cases = [(0, "ok(2)"), (42, "ok(44)"), (2**32, f"ok({2**32 + 2})"),
+             (2**63 - 2, "ok(0)"), (2**63 - 1, "ok(1)"),
+             (2**63, "err(out-of-range)"), (2**64 - 1, "err(out-of-range)")]
+    with tempfile.TemporaryDirectory() as tmp:
+        wasm = Path(tmp) / "plus2.wasm"
+        subprocess.run([sys.executable, example / "build.py", wasm, "--provider",
+                        artifacts / "plus1/rocq-plus1.comp.wasm"], check=True)
+        if wasm.read_bytes() != (artifacts / "plus2/plus2.wasm").read_bytes():
+            raise SystemExit("smoke: rebuilt plus2 differs from the verified fixture")
+        env = dict(os.environ, HOME=tmp, XDG_CACHE_HOME=str(Path(tmp) / ".cache"))
+        for n, want in cases:
+            call = f"plus2({n})"
+            got = subprocess.check_output(["wasmtime", "run", "--invoke", call, wasm],
+                                          text=True, env=env).strip()
+            if got != want:
+                raise SystemExit(f"smoke: {call}: expected {want}, got {got}")
+    print(f"smoke: plus2 linked provider ({len(cases)} answer(s))")
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -178,13 +212,15 @@ def main() -> int:
         default=root / "examples",
         help="directory holding the examples (default: %(default)s)",
     )
+    parser.add_argument("--artifacts", type=Path, default=root / "checks/veriffi/artifacts")
     args = parser.parse_args()
 
     on_disk = {p.name for p in args.examples.iterdir() if p.is_dir()}
-    if on_disk != set(EXPECTED):
+    known = set(EXPECTED) | {"float", "plus2"}
+    if on_disk != known:
         raise SystemExit(
             f"smoke: {args.examples} holds {sorted(on_disk)} but this check "
-            f"knows {sorted(EXPECTED)}. An example nothing runs is an example "
+            f"knows {sorted(known)}. An example nothing runs is an example "
             "that rots; add it here."
         )
 
@@ -214,6 +250,8 @@ def main() -> int:
         )
         return 1
 
+    check_float(args.artifacts)
+    check_plus2(args.examples / "plus2", args.artifacts)
     print("smoke: every example assembles and answers correctly")
     return 0
 

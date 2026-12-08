@@ -66,6 +66,7 @@ from pathlib import Path
 # being a complete run instead.
 REQUIRED = {
     "Int63": {"0", "9223372036854775807"},
+    "Float64": {"-0", "1.25", "-2.5"},
     "Bool": {"0", "1"},
     "Enum": None,
 }
@@ -82,7 +83,7 @@ REQUIRED = {
 #
 # Listed rather than ignored: a variant that is neither required nor excluded
 # fails the parse below.
-EXCLUDED = {"Sum", "Record"}
+EXCLUDED = {"Sum", "Record", "PrimString"}
 
 # Every variant of `Repr` has to be reached by some fixture. The map is from
 # the variant name in plan.rs to what a pair from it looks like in the
@@ -103,6 +104,8 @@ def classify(pair: dict) -> str:
     """
     if pair["core"] == "i64":
         return "Int63"
+    if pair["core"] == "f64":
+        return "Float64"
     return "Bool" if pair["rocq_type"] == "bool" else "Enum"
 
 
@@ -229,6 +232,9 @@ def check_values(pair: dict, variant: str) -> list[str]:
                 f"{pair['rocq_type']}: a boxed payload is the same number on "
                 "both sides, but the manifest gives different values"
             )
+    elif variant == "Float64":
+        if pair["rocq_values"] != canonical:
+            problems.append("float payloads must agree across the two directions")
     else:
         # The formula, computed here rather than taken from the manifest.
         want_rocq = [str(immediate(int(v))) for v in canonical]

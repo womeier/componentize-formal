@@ -1,5 +1,7 @@
 # `negb`
 
+Rocq proof: [`proof/Negation.v`](proof/Negation.v).
+
 ```wit
 export negb: func(b: bool) -> result<bool, error>;
 ```

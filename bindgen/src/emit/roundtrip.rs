@@ -116,7 +116,7 @@ pub fn module(plan: &Plan) -> (String, Vec<Pair>) {
         // backend instead.
         if matches!(
             repr,
-            Repr::Sum(_) | Repr::Record(_) | Repr::Enum { cases: 1, .. }
+            Repr::PrimString | Repr::Sum(_) | Repr::Record(_) | Repr::Enum { cases: 1, .. }
         ) {
             continue;
         }
@@ -237,6 +237,11 @@ fn skipped(plan: &Plan) -> Vec<Skipped> {
                  so there is no function to compose with itself; checks/backend.py \
                  runs both directions against the real backend instead",
             ),
+            Repr::PrimString => (
+                "string".into(),
+                "WitUtf8.t".into(),
+                "a pointer/length pair requires two canonical slots",
+            ),
             Repr::Record(rec) => (
                 rec.wit.clone(),
                 rec.rocq_type.clone(),
@@ -307,7 +312,7 @@ fn emit_pair(out: &mut String, pair: &Pair, repr: &Repr) {
     out.push_str(&comment::wat(
         "  ",
         &match repr {
-            Repr::Int63 => vec![
+            Repr::Float64 | Repr::Int63 => vec![
                 format!(
                     "A boxed `{}` out to the canonical ABI and back.",
                     pair.rocq_type
@@ -324,6 +329,7 @@ fn emit_pair(out: &mut String, pair: &Pair, repr: &Repr) {
                 ),
                 "out to the canonical ABI and back.".into(),
             ],
+            Repr::PrimString => unreachable!("multi-slot string"),
             Repr::Sum(sum) => unreachable!("`{}` has no single-value round trip", sum.wit),
             Repr::Record(rec) => unreachable!("`{}` has no single-value round trip", rec.wit),
         },
@@ -337,9 +343,10 @@ fn emit_pair(out: &mut String, pair: &Pair, repr: &Repr) {
     // The Rocq-side value to start from. For a boxed representation that
     // means building one, which is `to_rocq` -- setup, not the trip.
     let start = match repr {
+        Repr::PrimString => unreachable!("multi-slot string"),
         Repr::Sum(sum) => unreachable!("`{}` has no single-value round trip", sum.wit),
         Repr::Record(rec) => unreachable!("`{}` has no single-value round trip", rec.wit),
-        Repr::Int63 => {
+        Repr::Float64 | Repr::Int63 => {
             let build = convert::to_rocq(repr, &[sent(repr)], &cells(repr), box_a());
             for line in &build.prologue {
                 writeln!(out, "    {line}").unwrap();
@@ -368,7 +375,9 @@ fn emit_pair(out: &mut String, pair: &Pair, repr: &Repr) {
     // immediate itself for the others.
     let observable = match repr {
         Repr::Int63 => format!("(i64.load {})", home.value),
+        Repr::Float64 => format!("(f64.load {})", home.value),
         Repr::Bool | Repr::Enum { .. } => home.value.clone(),
+        Repr::PrimString => unreachable!("multi-slot string"),
         Repr::Sum(sum) => unreachable!("`{}` has no single-value round trip", sum.wit),
         Repr::Record(rec) => unreachable!("`{}` has no single-value round trip", rec.wit),
     };
@@ -387,7 +396,7 @@ fn sent(repr: &Repr) -> convert::Flat {
 /// nested to put in it, since a sum never gets here.
 fn cells(repr: &Repr) -> Cells {
     match repr {
-        Repr::Int63 => Cells::Payload(0),
+        Repr::Float64 | Repr::Int63 => Cells::Payload(0),
         _ => Cells::Nothing,
     }
 }
@@ -405,6 +414,10 @@ fn box_b() -> convert::Base<'static> {
 fn pair(repr: &Repr) -> Pair {
     let rocq_type = repr.rocq_type().to_string();
     let (canonical_values, rocq_values) = match repr {
+        Repr::Float64 => {
+            let values: Vec<String> = ["0", "-0", "1.25", "-2.5"].map(String::from).into();
+            (values.clone(), values)
+        }
         // The whole range `Uint63.int` holds, ends included. 2^63 and above is
         // not here on purpose: it has no `Uint63.int`, which is why the
         // adapter range-checks it and answers `out-of-range` instead of
@@ -441,6 +454,7 @@ fn pair(repr: &Repr) -> Pair {
                 .collect(),
         ),
         // `module` filters these out before getting here.
+        Repr::PrimString => unreachable!("multi-slot string"),
         Repr::Sum(sum) => unreachable!("`{}` has no single-value round trip", sum.wit),
         Repr::Record(rec) => unreachable!("`{}` has no single-value round trip", rec.wit),
     };

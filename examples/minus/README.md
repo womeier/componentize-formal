@@ -145,3 +145,22 @@ out-of-memory branch reachable at all.
 - **One `unreachable`** remains in the adapter, for a memory with no room for
   the 32-byte reservation at the bottom of a fresh heap. A failure with nowhere
   to write cannot be reported through a return area; nothing else here traps.
+## Proofs
+
+[`proof/Minus.v`](proof/Minus.v) proves modular subtraction for all source inputs.
+[`compiled_minus_contract`](proof/MinusProvider.v) certifies the real provider's
+VeriFFI export contract on a fresh instance. For all `a,b < 2^63`,
+[`minus_from_contract`](proof/MinusContract.v) gives a terminating call with the
+represented result `ok((a − b) mod 2^63)`, using integer subtraction.
+
+[`linked_forward_contract`](proof/MinusLink.v) instantiates the reusable
+[`link_verified_caller`](../../checks/veriffi/ContractLink.v) rule with this
+provider. The open caller forwards its arguments unchanged. The link transports
+the successful indirect result from provider memory into an aligned, writable
+16-byte return area in the caller's store. This is a theorem for the synchronous
+import relation; an independently compiled caller still needs a proof that
+its own instructions implement its open-caller relation.
+
+To reproduce the provider artifact, run
+`nix develop --command make -B -C examples/minus rocq-minus.comp.wasm`, then
+compare the result with `checks/veriffi/artifacts/minus/rocq-minus.comp.wasm`.

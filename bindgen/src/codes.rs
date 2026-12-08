@@ -13,9 +13,7 @@
 //! comment into a check.
 //!
 //! What is deliberately *not* here is the [`Reason`](crate::support::Reason)
-//! and the `TODO.md` anchor. One code can carry two verdicts: an `f32` is
-//! `E-FLOAT` and out of scope, an `f64` is `E-FLOAT` and planned for phase 4,
-//! and which one it is belongs to the position rather than to the code.
+//! and the `TODO.md` anchor. Those belong to the finding rather than the code.
 
 /// A resource, a handle, or a method on one.
 pub const RESOURCE: &str = "E-RESOURCE";
@@ -44,12 +42,11 @@ pub const NO_CHANNEL: &str = "E-NO-CHANNEL";
 pub const INT_WIDTH: &str = "E-INT-WIDTH";
 /// A signed integer.
 pub const SIGNED: &str = "E-SIGNED";
-/// `f32` or `f64`.
+/// `f32` has no Rocq primitive counterpart.
 pub const FLOAT: &str = "E-FLOAT";
 /// `char`.
 pub const CHAR: &str = "E-CHAR";
 /// `string`.
-pub const STRING: &str = "E-STRING";
 /// An `option` or `result` with a payload in neither case, which carries no
 /// more than a `bool` and has no Rocq type to be.
 pub const OPTION_UNIT: &str = "E-OPTION-UNIT";
@@ -86,7 +83,6 @@ pub const ALL: &[&str] = &[
     SIGNED,
     FLOAT,
     CHAR,
-    STRING,
     OPTION_UNIT,
     STRUCTURED,
     RECORD_EMPTY,

@@ -1,5 +1,7 @@
 # `record`
 
+Rocq proof: [`proof/Grow.v`](proof/Grow.v).
+
 A `record` crossing the boundary in both directions:
 
 ```wit

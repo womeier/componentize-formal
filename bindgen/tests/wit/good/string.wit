@@ -1,0 +1,6 @@
+package local:strings;
+
+world w {
+  use certirocq:abi/errors@0.1.0.{error};
+  export echo: func(s: string) -> result<string, error>;
+}

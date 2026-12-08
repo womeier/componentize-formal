@@ -2,5 +2,5 @@ package local:bad;
 
 world w {
   use certirocq:abi/errors@0.1.0.{error};
-  export half: func(x: f64) -> result<f32, error>;
+  export half: func(x: f32) -> result<f32, error>;
 }

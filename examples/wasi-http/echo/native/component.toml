@@ -1,0 +1,9 @@
+wit = "wit"
+world = "w"
+
+[impl]
+file = "impl.v"
+module = "Impl"
+
+[wasm]
+name = "rocq-echo"
