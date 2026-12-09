@@ -72,7 +72,9 @@ UPSTREAM_KEYS = " ".join([
 # Flake attributes whose whole closure must come from a cache. Not `certirocq`
 # and no longer `metarocq`: see the module docstring -- both are built here on
 # purpose.
-PACKAGES = ["compcert"]
+# CertiRocq's inputDrvs selects only CompCert's `out`. A bare .#compcert
+# also requests `man` via meta.outputsToInstall, which upstream need not cache.
+PACKAGES = ["compcert^out"]
 
 # Flake attributes that are built locally, but whose inputs must still be
 # hits. This is what is left of the MetaRocq guarantee: the pin can no longer
